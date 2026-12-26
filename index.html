@@ -148,6 +148,7 @@
     left:calc(50% + var(--ruler-size,15px) / 2 - 5px);
     cursor:ew-resize; touch-action:none;
   }
+  body.lock-ruler-size .ruler-rs{pointer-events:none; cursor:default;}
 
   /* ── 高亮便签贴：改为「点选」而非 hover ── */
   #hlLayer{position:absolute; inset:0; z-index:4;}
@@ -458,6 +459,12 @@
   #settingsModal .settings-option .toggle-copy{font-size:14px; line-height:1.5;}
   #settingsModal .settings-option small{display:block; color:var(--ink-2); font-size:12px; line-height:1.6; margin-top:2px;}
   /* 标尺走向：点标尺本体走一格的方向偏好 */
+  /* 标尺与定位：统一收拢走向、锁定宽度、翻页归位与配色 */
+  #settingsModal .ruler-group{border-top:1px solid var(--line); margin-top:14px; padding-top:14px; text-align:left;}
+  #settingsModal .ruler-group>.rg-title{font-size:12px; font-weight:500; letter-spacing:.08em; color:var(--ink-3); margin-bottom:10px;}
+  #settingsModal .ruler-group .ruler-dir{border-top:none; margin-top:0; padding-top:0;}
+  #settingsModal .ruler-group .ruler-subopts{margin-top:4px;}
+  #settingsModal .ruler-group .marker-colors{margin-top:10px; padding-top:12px;}
   #settingsModal .ruler-dir{border-top:1px solid var(--line); margin-top:14px; padding-top:14px;}
   #settingsModal .ruler-dir .rd-title{font-size:14px; color:var(--ink); margin-bottom:10px;}
   #settingsModal .ruler-dir .rd-title small{display:block; color:var(--ink-2); font-size:12px; font-weight:400; line-height:1.6; margin-top:2px;}
@@ -601,6 +608,52 @@
   #calc .ymodes .ym.on{background:var(--ink); color:var(--bg);}
   #calc .frow[hidden]{display:none;}
 
+  /* 语音控制（Beta）：默认隐藏，仅在「其他设置」开启后出现 */
+  #settingsModal .beta-badge{
+    display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px;
+    font-size:10.5px; font-weight:500; letter-spacing:.04em; vertical-align:1px;
+    color:var(--warm); background:var(--warm-soft); border:1px solid var(--warm);
+  }
+  #settingsModal .voice-status{
+    font-size:12px; line-height:1.6; color:var(--ink-2); text-align:left;
+    margin:-2px 0 6px 30px;
+  }
+  #settingsModal .voice-status.err{color:#A8493A;}
+  #voicePill{
+    position:fixed; left:16px; bottom:20px; z-index:56;
+    display:inline-flex; align-items:center;
+    background:var(--panel-strong);
+    -webkit-backdrop-filter:blur(20px) saturate(160%); backdrop-filter:blur(20px) saturate(160%);
+    border:1px solid var(--line); border-radius:999px;
+    box-shadow:0 4px 16px rgba(31,26,20,.14);
+    overflow:hidden; user-select:none;
+  }
+  #voicePill[hidden]{display:none;}
+  #voiceMicBtn{
+    min-height:44px; padding:0 12px 0 14px; border:0; background:transparent;
+    display:inline-flex; align-items:center; gap:7px;
+    color:var(--ink); font-family:inherit; font-size:13px; font-weight:400;
+    white-space:nowrap; cursor:pointer; touch-action:manipulation;
+  }
+  #voiceMicBtn:active{background:var(--surface-deep);}
+  #voicePill .voice-dot{
+    width:8px; height:8px; border-radius:50%; background:var(--ink-3); flex:none;
+  }
+  #voicePill.listening .voice-dot{background:#3F8B5E; animation:voicePulse 1.6s ease-in-out infinite;}
+  #voicePill.connecting .voice-dot{background:#D48A29;}
+  #voicePill.error .voice-dot{background:#A8493A;}
+  #voiceCloseBtn{
+    width:44px; height:44px; border:0; border-left:1px solid var(--line);
+    background:transparent; color:var(--ink-2); font-size:18px; line-height:1;
+    cursor:pointer; touch-action:manipulation; flex:none;
+  }
+  #voiceCloseBtn:active{background:var(--surface-deep);}
+  @keyframes voicePulse{0%,100%{opacity:1; transform:scale(1);}50%{opacity:.45; transform:scale(.82);}}
+  @media (max-width:640px){
+    #voicePill{left:12px; bottom:16px;}
+    body.multipage #voicePill{bottom:78px;}
+  }
+
   /* 文字说明始终显示；窄屏只缩小尺寸，不隐藏 */
   @media (max-width:900px){ .btn{font-size:12px; padding:0 8px; height:36px;} #topbar{gap:4px;} }
   @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
@@ -673,6 +726,13 @@
 <div id="toast"></div>
 <button class="flipbtn" id="flipPrev">‹ 上一页</button>
 <button class="flipbtn" id="flipNext">下一页 ›</button>
+<div id="voicePill" hidden role="group" aria-label="语音控制">
+  <button type="button" id="voiceMicBtn" aria-pressed="false" aria-label="切换语音监听">
+    <span class="voice-dot" aria-hidden="true"></span>
+    <span id="voiceMicLabel">已暂停</span>
+  </button>
+  <button type="button" id="voiceCloseBtn" aria-label="关闭语音控制" title="关闭语音控制">×</button>
+</div>
 
 <!-- 针号&线材换算下拉菜单 -->
 <div id="calcMenu">
@@ -759,26 +819,44 @@
       <input id="keepAwake" type="checkbox">
       <span class="toggle-copy">保持屏幕常亮</span>
     </label>
-    <div class="marker-colors">
-      <div class="rd-title">定位颜色<small>三者分别设置；已有贴纸也一起变色。黑白半透明。</small></div>
-      <div class="marker-targets" role="group" aria-label="选择配色对象">
-        <button type="button" class="marker-target" data-role="h"><span class="marker-color-chip" aria-hidden="true"></span><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v7H3zM6 8.5v4.5M9 8.5v2.5M12 8.5v4.5M15 8.5v2.5M18 8.5v4.5M21 8.5v2.5"></path></svg></button>
-        <button type="button" class="marker-target" data-role="v"><span class="marker-color-chip" aria-hidden="true"></span><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 3h7v18h-7zM8.5 6h4.5M8.5 9h2.5M8.5 12h4.5M8.5 15h2.5M8.5 18h4.5M8.5 21h2.5"></path></svg></button>
-        <button type="button" class="marker-target" data-role="hl"><span class="marker-color-chip" aria-hidden="true"></span><span class="hl-dot" aria-hidden="true"></span></button>
+    <label class="settings-option" for="voiceToggle">
+      <input id="voiceToggle" type="checkbox">
+      <span class="toggle-copy">语音控制 <span class="beta-badge">Beta</span><small>仅支持固定口令：<strong>前进</strong>/<strong>后退</strong>（横尺，对应下/上行），<strong>往左</strong>/<strong>往右</strong>（竖尺），<strong>翻页</strong>/<strong>退页</strong>（对应下一页/上一页），<strong>加一</strong>（首个计数器）。Chrome在国内可能提示网络异常。</small></span>
+    </label>
+    <div id="voiceStatusNote" class="voice-status" hidden role="status" aria-live="polite"></div>
+    <div class="ruler-group" role="group" aria-labelledby="rulerGroupTitle">
+      <div class="rg-title" id="rulerGroupTitle">标尺与定位</div>
+      <div class="ruler-dir">
+        <div class="rd-title">标尺走向<small>轻点标尺，移动一格。</small></div>
+        <div class="rd-row">
+          <span style="display:flex; align-items:center; justify-content:center; color:var(--warm);" aria-label="横向标尺" title="横向标尺"><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v7H3zM6 8.5v4.5M9 8.5v2.5M12 8.5v4.5M15 8.5v2.5M18 8.5v4.5M21 8.5v2.5"></path></svg></span>
+          <label title="横向标尺：向上" aria-label="横向标尺向上"><input type="radio" name="rulerDirH" value="up">↑</label>
+          <label title="横向标尺：向下" aria-label="横向标尺向下"><input type="radio" name="rulerDirH" value="down">↓</label>
+        </div>
+        <div class="rd-row">
+          <span style="display:flex; align-items:center; justify-content:center; color:var(--warm);" aria-label="竖向标尺" title="竖向标尺"><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 3h7v18h-7zM8.5 6h4.5M8.5 9h2.5M8.5 12h4.5M8.5 15h2.5M8.5 18h4.5M8.5 21h2.5"></path></svg></span>
+          <label title="竖向标尺：向左" aria-label="竖向标尺向左"><input type="radio" name="rulerDirV" value="left">←</label>
+          <label title="竖向标尺：向右" aria-label="竖向标尺向右"><input type="radio" name="rulerDirV" value="right">→</label>
+        </div>
       </div>
-      <div class="marker-color-grid" role="group" aria-label="定位颜色"></div>
-    </div>
-    <div class="ruler-dir">
-      <div class="rd-title">标尺走向<small>轻点标尺，移动一格。</small></div>
-      <div class="rd-row">
-        <span style="display:flex; align-items:center; justify-content:center; color:var(--warm);" aria-label="横向标尺" title="横向标尺"><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v7H3zM6 8.5v4.5M9 8.5v2.5M12 8.5v4.5M15 8.5v2.5M18 8.5v4.5M21 8.5v2.5"></path></svg></span>
-        <label title="横向标尺：向上" aria-label="横向标尺向上"><input type="radio" name="rulerDirH" value="up">↑</label>
-        <label title="横向标尺：向下" aria-label="横向标尺向下"><input type="radio" name="rulerDirH" value="down">↓</label>
+      <div class="ruler-subopts">
+        <label class="settings-option" for="lockRulerSize">
+          <input id="lockRulerSize" type="checkbox">
+          <span class="toggle-copy">锁定标尺宽度<small>避免拖移或轻点时误调标尺粗细。</small></span>
+        </label>
+        <label class="settings-option" for="autoResetRuler">
+          <input id="autoResetRuler" type="checkbox">
+          <span class="toggle-copy">翻页后横尺自动归位<small>按标尺走向落到下一页顶或底；关闭则保留原位。</small></span>
+        </label>
       </div>
-      <div class="rd-row">
-        <span style="display:flex; align-items:center; justify-content:center; color:var(--warm);" aria-label="竖向标尺" title="竖向标尺"><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 3h7v18h-7zM8.5 6h4.5M8.5 9h2.5M8.5 12h4.5M8.5 15h2.5M8.5 18h4.5M8.5 21h2.5"></path></svg></span>
-        <label title="竖向标尺：向左" aria-label="竖向标尺向左"><input type="radio" name="rulerDirV" value="left">←</label>
-        <label title="竖向标尺：向右" aria-label="竖向标尺向右"><input type="radio" name="rulerDirV" value="right">→</label>
+      <div class="marker-colors">
+        <div class="rd-title">标尺颜色</div>
+        <div class="marker-targets" role="group" aria-label="选择配色对象">
+          <button type="button" class="marker-target" data-role="h"><span class="marker-color-chip" aria-hidden="true"></span><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v7H3zM6 8.5v4.5M9 8.5v2.5M12 8.5v4.5M15 8.5v2.5M18 8.5v4.5M21 8.5v2.5"></path></svg></button>
+          <button type="button" class="marker-target" data-role="v"><span class="marker-color-chip" aria-hidden="true"></span><svg class="ruler-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 3h7v18h-7zM8.5 6h4.5M8.5 9h2.5M8.5 12h4.5M8.5 15h2.5M8.5 18h4.5M8.5 21h2.5"></path></svg></button>
+          <button type="button" class="marker-target" data-role="hl"><span class="marker-color-chip" aria-hidden="true"></span><span class="hl-dot" aria-hidden="true"></span></button>
+        </div>
+        <div class="marker-color-grid" role="group" aria-label="定位颜色"></div>
       </div>
     </div>
     </div>
@@ -964,6 +1042,25 @@ function saveRulerDir(){
   catch(_){ toast("这个设置暂时无法保存"); }
 }
 loadRulerDir();
+const LOCK_RULER_SIZE_KEY = "zhiji-lock-ruler-size-v1";
+let lockRulerSize = false;
+try{ lockRulerSize = localStorage.getItem(LOCK_RULER_SIZE_KEY) === "1"; }catch(_){ lockRulerSize = false; }
+function applyLockRulerSize(){
+  document.body.classList.toggle("lock-ruler-size", lockRulerSize);
+}
+function saveLockRulerSize(){
+  try{ localStorage.setItem(LOCK_RULER_SIZE_KEY, lockRulerSize ? "1" : "0"); }
+  catch(_){ toast("这个设置暂时无法保存"); }
+}
+applyLockRulerSize();
+
+const AUTO_RESET_RULER_KEY = "zhiji-auto-reset-ruler-v1";
+let autoResetRuler = true;
+try{ autoResetRuler = localStorage.getItem(AUTO_RESET_RULER_KEY) !== "0"; }catch(_){ autoResetRuler = true; }
+function saveAutoResetRuler(){
+  try{ localStorage.setItem(AUTO_RESET_RULER_KEY, autoResetRuler ? "1" : "0"); }
+  catch(_){ toast("这个设置暂时无法保存"); }
+}
 function applyRulerDirRadios(){
   const m = $("settingsModal"); if(!m) return;
   for(const r of m.querySelectorAll("input[name=rulerDirH]")) r.checked = (r.value === rulerDir.h);
@@ -1434,7 +1531,7 @@ function flipTo(next){
   flipLock=true;
   state.pageNum += next ? 1 : -1; state.selHl=null;
   Promise.resolve(render()).then(()=>{
-    if(next && state.rulerH && state.rulerH.on && (rulerDir.h==="down" || rulerDir.h==="up")){
+    if(autoResetRuler && next && state.rulerH && state.rulerH.on && (rulerDir.h==="down" || rulerDir.h==="up")){
       const h = canvas.clientHeight || baseH || 0;
       const size = state.rulerHSize || 15;
       if(h > 0){
@@ -1906,7 +2003,7 @@ function dragRuler(el, axis, key){
   // 注意：读 state[key] 而不是记住对象引用——restoreFromStorage 会整体替换 state.rulerH/V，
   //       若记旧引用，拖动改的是旧对象、渲染读的是新对象，就会「拖了不动」。
   el.addEventListener("pointerdown", e=>{
-    if(e.target.classList.contains("ruler-rs")) return;   // 留给宽度调节手柄处理
+    if(e.target.classList.contains("ruler-rs") && !lockRulerSize) return;   // 留给宽度调节手柄处理
     e.stopPropagation();                       // 别让 viewer 误认成缩放手势
     try{ el.setPointerCapture(e.pointerId); }catch(_){}
     let moved=false;
@@ -1958,6 +2055,7 @@ dragRuler($("rulerV"),"x","rulerV");
 function dragRulerSize(el, axis, sizeKey){
   const handle = el.querySelector(".ruler-rs");
   handle.addEventListener("pointerdown", e=>{
+    if(lockRulerSize) return;
     e.stopPropagation();
     try{ handle.setPointerCapture(e.pointerId); }catch(_){}
     const start = axis==="y" ? e.clientY : e.clientX;
@@ -2379,6 +2477,8 @@ $("ptBtn").onclick=()=>{
 $("settingsBtn").onclick=()=>{
   $("closeCounterTime").checked = !showCounterTime;
   $("keepAwake").checked = wantAwake;
+  $("lockRulerSize").checked = lockRulerSize;
+  $("autoResetRuler").checked = autoResetRuler;
   syncMarkerColorPickers();
   $("settingsModal").hidden=false;
   $("settingsModal").querySelector(".settings-body").scrollTop=0;
@@ -2391,6 +2491,15 @@ $("closeCounterTime").addEventListener("change", e=>{
   queueSave();
 });
 $("keepAwake").addEventListener("change", e=>setAwake(!!e.target.checked));
+$("lockRulerSize").addEventListener("change", e=>{
+  lockRulerSize = !!e.target.checked;
+  applyLockRulerSize();
+  saveLockRulerSize();
+});
+$("autoResetRuler").addEventListener("change", e=>{
+  autoResetRuler = !!e.target.checked;
+  saveAutoResetRuler();
+});
 $("settingsModal").addEventListener("change", e=>{
   if(e.target.name==="rulerDirH" && e.target.checked){ rulerDir.h=e.target.value; saveRulerDir(); }
   if(e.target.name==="rulerDirV" && e.target.checked){ rulerDir.v=e.target.value; saveRulerDir(); }
@@ -2927,6 +3036,434 @@ document.querySelectorAll("#tab-gauge .yarn-in").forEach(y=>{
       gaugeCalc();
     };
   });
+});
+
+/* ── 语音控制（Beta）：单句监听 + 极少固定口令 + 轻柔确认音，默认关闭 ── */
+const VoiceRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE_COMMANDS = {
+  nextRow: new Set(["前进", "前近"]),
+  prevRow: new Set(["后退", "候退"]),
+  leftCol: new Set(["往左", "向左"]),
+  rightCol: new Set(["往右", "向右"]),
+  nextPage: new Set(["翻页", "翻夜", "番页"]),
+  prevPage: new Set(["退页", "退夜"]),
+  incCounter: new Set(["加一", "加1", "+1"]),
+};
+let voiceEnabled = false;
+let voiceWantListen = false;
+let voiceActive = false;
+let voiceConnecting = false;
+let voiceError = "";
+let voiceRec = null;
+let voicePendingTranscript = null;
+let voiceFallbackTranscript = null;
+let voiceLastHeard = "";
+let voiceStartTimer = null;
+let voiceSessionTimer = null;
+let voiceEndTimer = null;
+let voiceRestartTimer = null;
+let voiceRetryCount = 0;
+let voiceLastExecByCmd = {};
+let voiceAudioCtx = null;
+
+function ensureVoiceAudio(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    if(!voiceAudioCtx) voiceAudioCtx = new AC();
+    if(voiceAudioCtx.state === "suspended") voiceAudioCtx.resume().catch(()=>{});
+    return voiceAudioCtx;
+  }catch(_){ return null; }
+}
+function playVoiceChime(){
+  try{
+    const ac = ensureVoiceAudio();
+    if(!ac || ac.state !== "running") return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.055);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }catch(_){}
+}
+function normalizeVoiceText(raw){
+  return String(raw || "")
+    .trim()
+    .replace(/[\s，。！？、,.!?；;：:“”"'「」『』（）()]+/g, "")
+    .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xff10))
+    .replace(/^请/, "")
+    .toLowerCase();
+}
+function classifyVoiceCommand(raw){
+  const text = normalizeVoiceText(raw);
+  if(!text) return null;
+  for(const [cmd, set] of Object.entries(VOICE_COMMANDS)){
+    if(set.has(text)) return cmd;
+  }
+  return null;
+}
+function executeVoiceCommand(cmd){
+  const now = Date.now();
+  if(now - (voiceLastExecByCmd[cmd] || 0) < 280) return false;
+  if(cmd === "nextRow" || cmd === "prevRow"){
+    if(stage.style.display === "none"){ toast("先打开一份图解"); return false; }
+    if(!state.rulerH || !state.rulerH.on){ toast("请先开启横向标尺"); return false; }
+    const rect = canvas.getBoundingClientRect();
+    if(!rect.height || rect.height <= 0) return false;
+    const step = (state.rulerHSize || 15) / rect.height;
+    const fwd = rulerDir.h === "down" ? 1 : -1;
+    const dir = cmd === "nextRow" ? fwd : -fwd;
+    const prevR = state.rulerH.r;
+    const nextR = clamp(prevR + dir * step, 0, 1);
+    if(Math.abs(nextR - prevR) < 0.0001){ toast("横标尺已到边界"); return false; }
+    state.rulerH.r = nextR;
+    placeRulers();
+    queueSave();
+    voiceLastExecByCmd[cmd] = now;
+    playVoiceChime();
+    toast(cmd === "nextRow" ? "前进" : "后退");
+    return true;
+  }
+  if(cmd === "leftCol" || cmd === "rightCol"){
+    if(stage.style.display === "none"){ toast("先打开一份图解"); return false; }
+    if(!state.rulerV || !state.rulerV.on){ toast("请先开启纵向标尺"); return false; }
+    const rect = canvas.getBoundingClientRect();
+    if(!rect.width || rect.width <= 0) return false;
+    const step = (state.rulerVSize || 15) / rect.width;
+    const dir = cmd === "rightCol" ? 1 : -1;
+    const prevR = state.rulerV.r;
+    const nextR = clamp(prevR + dir * step, 0, 1);
+    if(Math.abs(nextR - prevR) < 0.0001){ toast("竖标尺已到边界"); return false; }
+    state.rulerV.r = nextR;
+    placeRulers();
+    queueSave();
+    voiceLastExecByCmd[cmd] = now;
+    playVoiceChime();
+    toast(cmd === "rightCol" ? "往右" : "往左");
+    return true;
+  }
+  if(cmd === "nextPage" || cmd === "prevPage"){
+    const multi = !!((state.pdf || state.imgs) && state.pageCount > 1);
+    if(!multi){ toast("当前图解只有一页"); return false; }
+    if(cmd === "nextPage" && state.pageNum >= state.pageCount){ toast("已是最后一页"); return false; }
+    if(cmd === "prevPage" && state.pageNum <= 1){ toast("已是第一页"); return false; }
+    voiceLastExecByCmd[cmd] = now;
+    flipTo(cmd === "nextPage");
+    playVoiceChime();
+    return true;
+  }
+  if(cmd === "incCounter"){
+    if(!Array.isArray(state.counters) || state.counters.length === 0){ toast("请先添加计数器"); return false; }
+    const c = state.counters[0];
+    c.value += 1;
+    c.accum = 0;
+    c.runningSince = nowIfVisible();
+    renderCounters();
+    queueSave();
+    voiceLastExecByCmd[cmd] = now;
+    playVoiceChime();
+    toast(`${c.name}：${c.value}`);
+    return true;
+  }
+  return false;
+}
+function clearVoiceTimers(){
+  clearTimeout(voiceStartTimer); voiceStartTimer = null;
+  clearTimeout(voiceSessionTimer); voiceSessionTimer = null;
+  clearTimeout(voiceEndTimer); voiceEndTimer = null;
+  clearTimeout(voiceRestartTimer); voiceRestartTimer = null;
+}
+function updateVoiceUI(){
+  const toggle = $("voiceToggle");
+  const note = $("voiceStatusNote");
+  const pill = $("voicePill");
+  const micBtn = $("voiceMicBtn");
+  const micLabel = $("voiceMicLabel");
+  if(toggle) toggle.checked = voiceEnabled;
+  if(note){
+    if(voiceError){
+      note.textContent = voiceError;
+      note.classList.add("err");
+      note.hidden = false;
+    }else if(voiceEnabled && voiceActive){
+      note.textContent = voiceLastHeard
+        ? `正在监听… 最近听到：「${voiceLastHeard}」`
+        : "正在监听… 点屏幕左下角胶囊可随时暂停或关闭。";
+      note.classList.remove("err");
+      note.hidden = false;
+    }else if(voiceEnabled){
+      note.textContent = "已暂停监听。点左下角胶囊可恢复。";
+      note.classList.remove("err");
+      note.hidden = false;
+    }else{
+      note.textContent = "";
+      note.classList.remove("err");
+      note.hidden = true;
+    }
+  }
+  if(pill){
+    pill.hidden = !voiceEnabled;
+    pill.classList.toggle("listening", voiceEnabled && voiceActive);
+    pill.classList.toggle("connecting", voiceEnabled && voiceConnecting && !voiceActive);
+    pill.classList.toggle("error", voiceEnabled && !!voiceError);
+  }
+  if(micBtn) micBtn.setAttribute("aria-pressed", String(voiceEnabled && voiceWantListen));
+  if(micLabel){
+    micLabel.textContent = voiceError ? "点击重试"
+      : voiceActive ? "正在听"
+      : voiceConnecting ? "连接中…"
+      : "已暂停";
+  }
+}
+function voiceSupportError(){
+  if(!window.isSecureContext) return "语音控制需要 HTTPS 安全连接（或 localhost 本地访问）";
+  if(!VoiceRecognition) return "当前浏览器不支持网页语音识别（建议用 iPad Safari 或 Chrome）";
+  return "";
+}
+function stopVoiceRecognition(abort){
+  clearVoiceTimers();
+  const rec = voiceRec;
+  voiceRec = null;
+  voicePendingTranscript = null;
+  voiceFallbackTranscript = null;
+  voiceActive = false;
+  voiceConnecting = false;
+  if(rec){
+    try{ abort ? rec.abort() : rec.stop(); }catch(_){}
+  }
+  updateVoiceUI();
+}
+function scheduleVoiceRestart(delay){
+  clearTimeout(voiceRestartTimer);
+  voiceRestartTimer = null;
+  if(!voiceEnabled || !voiceWantListen || document.hidden || voiceRec) return;
+  const wait = typeof delay === "number" ? delay : Math.min(1800, 450 * Math.pow(2, Math.min(voiceRetryCount, 2)));
+  voiceRestartTimer = setTimeout(()=>{
+    voiceRestartTimer = null;
+    startVoiceRecognition();
+  }, wait);
+}
+function processVoiceTranscript(transcript){
+  const clean = String(transcript || "").trim();
+  if(!clean) return;
+  voiceLastHeard = clean.length > 16 ? clean.slice(0, 16) + "…" : clean;
+  const cmd = classifyVoiceCommand(clean);
+  if(cmd){
+    executeVoiceCommand(cmd);
+  }else{
+    toast(`未识别：「${voiceLastHeard}」`);
+  }
+  updateVoiceUI();
+}
+function startVoiceRecognition(){
+  if(!voiceEnabled || !voiceWantListen || document.hidden || voiceRec) return;
+  const supportErr = voiceSupportError();
+  if(supportErr){
+    voiceError = supportErr;
+    voiceWantListen = false;
+    updateVoiceUI();
+    toast(supportErr);
+    return;
+  }
+  clearVoiceTimers();
+  let rec;
+  try{
+    rec = new VoiceRecognition();
+  }catch(err){
+    voiceError = "无法启动语音识别：" + (err && err.name || "未知错误");
+    voiceWantListen = false;
+    updateVoiceUI();
+    return;
+  }
+  voiceRec = rec;
+  voicePendingTranscript = null;
+  voiceFallbackTranscript = null;
+  voiceConnecting = true;
+  voiceActive = false;
+  voiceError = "";
+  rec.lang = "zh-CN";
+  rec.continuous = false;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  updateVoiceUI();
+
+  const finishPending = (delay=150)=>{
+    if(voiceRec !== rec) return;
+    const t = voicePendingTranscript !== null ? voicePendingTranscript : voiceFallbackTranscript;
+    stopVoiceRecognition(true);
+    if(t !== null) processVoiceTranscript(t);
+    if(voiceEnabled && voiceWantListen && !document.hidden) scheduleVoiceRestart(delay);
+  };
+
+  voiceStartTimer = setTimeout(()=>{
+    if(voiceRec !== rec) return;
+    voiceRetryCount += 1;
+    stopVoiceRecognition(true);
+    voiceError = "连接麦克风超时，点左下角可重试";
+    voiceWantListen = false;
+    updateVoiceUI();
+  }, 10000);
+
+  rec.onstart = ()=>{
+    if(voiceRec !== rec) return;
+    clearTimeout(voiceStartTimer); voiceStartTimer = null;
+    voiceConnecting = false;
+    voiceActive = true;
+    voiceRetryCount = 0;
+    voiceError = "";
+    // 防止监听静默卡死：45 秒无结果则主动重启一轮单句监听
+    voiceSessionTimer = setTimeout(()=>{
+      if(voiceRec !== rec) return;
+      stopVoiceRecognition(false);
+      if(voiceEnabled && voiceWantListen && !document.hidden) scheduleVoiceRestart(350);
+    }, 45000);
+    updateVoiceUI();
+  };
+
+  rec.onresult = (event)=>{
+    if(voiceRec !== rec || voicePendingTranscript !== null) return;
+    const last = event.results && event.results[event.results.length - 1];
+    if(!last || !last[0]) return;
+    const text = last[0].transcript || "";
+    const cmd = classifyVoiceCommand(text);
+    // 命中固定口令时立刻执行并重启监听，不再等待静默收尾，显著缩短延迟
+    if(cmd){
+      voicePendingTranscript = text;
+      voiceFallbackTranscript = null;
+      voiceRetryCount = 0;
+      clearTimeout(voiceSessionTimer); voiceSessionTimer = null;
+      finishPending(150);
+      return;
+    }
+    if(text.trim()) voiceFallbackTranscript = text;
+    if(!last.isFinal) return;
+    voicePendingTranscript = text;
+    voiceFallbackTranscript = null;
+    voiceRetryCount = 0;
+    clearTimeout(voiceSessionTimer); voiceSessionTimer = null;
+    finishPending(150);
+  };
+
+  rec.onerror = (event)=>{
+    if(voiceRec !== rec) return;
+    const code = event && event.error;
+    if(voicePendingTranscript !== null){ finishPending(); return; }
+    stopVoiceRecognition(true);
+    if(code === "not-allowed"){
+      voiceWantListen = false;
+      voiceError = "未允许麦克风权限，请在浏览器设置中开启";
+    }else if(code === "service-not-allowed"){
+      voiceWantListen = false;
+      voiceError = "此环境不支持语音识别（如微信内置浏览器或主屏快捷方式）";
+    }else if(code === "audio-capture"){
+      voiceWantListen = false;
+      voiceError = "未检测到可用麦克风";
+    }else if(code === "language-not-supported"){
+      voiceWantListen = false;
+      voiceError = "当前浏览器不支持中文语音识别";
+    }else if(code === "network"){
+      voiceWantListen = false;
+      voiceError = "网络异常，语音监听已暂停";
+    }else if(code === "aborted" || code === "no-speech"){
+      if(voiceEnabled && voiceWantListen && !document.hidden) scheduleVoiceRestart(350);
+    }else{
+      voiceRetryCount += 1;
+      if(voiceRetryCount >= 3){
+        voiceWantListen = false;
+        voiceError = "语音监听中断，点左下角可重试";
+      }else if(voiceEnabled && voiceWantListen && !document.hidden){
+        scheduleVoiceRestart();
+      }
+    }
+    updateVoiceUI();
+    if(voiceError) toast(voiceError);
+  };
+
+  rec.onend = ()=>{
+    if(voiceRec !== rec) return;
+    const t = voicePendingTranscript !== null ? voicePendingTranscript : voiceFallbackTranscript;
+    clearVoiceTimers();
+    voiceRec = null;
+    voicePendingTranscript = null;
+    voiceFallbackTranscript = null;
+    voiceActive = false;
+    voiceConnecting = false;
+    updateVoiceUI();
+    if(t !== null) processVoiceTranscript(t);
+    if(voiceEnabled && voiceWantListen && !document.hidden) scheduleVoiceRestart(150);
+  };
+
+  try{
+    rec.start();
+  }catch(err){
+    voiceRetryCount += 1;
+    stopVoiceRecognition(true);
+    if(voiceRetryCount >= 3){
+      voiceWantListen = false;
+      voiceError = "无法启动麦克风，点左下角可重试";
+      updateVoiceUI();
+    }else{
+      scheduleVoiceRestart();
+    }
+  }
+}
+function setVoiceEnabled(on){
+  if(on){
+    const supportErr = voiceSupportError();
+    if(supportErr){
+      voiceEnabled = false;
+      voiceWantListen = false;
+      voiceError = supportErr;
+      updateVoiceUI();
+      toast(supportErr);
+      return;
+    }
+    ensureVoiceAudio();
+    voiceEnabled = true;
+    voiceWantListen = true;
+    voiceError = "";
+    voiceRetryCount = 0;
+    updateVoiceUI();
+    startVoiceRecognition();
+  }else{
+    voiceEnabled = false;
+    voiceWantListen = false;
+    voiceError = "";
+    voiceRetryCount = 0;
+    stopVoiceRecognition(true);
+  }
+}
+$("voiceToggle").addEventListener("change", e => setVoiceEnabled(!!e.target.checked));
+$("voiceMicBtn").onclick = ()=>{
+  if(!voiceEnabled) return;
+  if(voiceWantListen){
+    voiceWantListen = false;
+    voiceError = "";
+    stopVoiceRecognition(true);
+  }else{
+    ensureVoiceAudio();
+    voiceWantListen = true;
+    voiceError = "";
+    voiceRetryCount = 0;
+    updateVoiceUI();
+    startVoiceRecognition();
+  }
+};
+$("voiceCloseBtn").onclick = ()=>{ setVoiceEnabled(false); toast("已关闭语音控制"); };
+document.addEventListener("visibilitychange", ()=>{
+  if(document.hidden){
+    stopVoiceRecognition(true);
+  }else if(voiceEnabled && voiceWantListen){
+    scheduleVoiceRestart(450);
+  }
 });
 
 /* ── 专注模式 ── */
